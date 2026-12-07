@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Nombre del job = nombre del status check requerido en el ruleset de main.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          # Misma versión que en local.
+          version: 3.5.0
+      - name: Levantar stack local
+        run: supabase start -x imgproxy,vector,logflare
+      - name: Aplicar migraciones desde cero
+        run: supabase db reset
+      - name: Lint de esquema
+        run: supabase db lint
+      - name: Pruebas pgTAP
+        run: supabase test db
+      - name: Parar stack
+        if: always()
+        run: supabase stop --no-backup

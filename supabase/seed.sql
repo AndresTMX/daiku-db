@@ -1,0 +1,1 @@
+-- Datos de desarrollo local. Se aplican en `supabase db reset`. Nunca datos reales.

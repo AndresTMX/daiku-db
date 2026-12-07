@@ -11,6 +11,8 @@ Migraciones y pruebas de la base de datos Supabase de Daiku. Repo hermano de `da
 - `supabase/migrations/`: una migración por cambio, generada con `supabase migration new <nombre>`.
 - `supabase/tests/database/*.test.sql`: pgTAP.
 - `supabase/seed.sql`: solo datos de desarrollo.
+- `scripts/dev-create-admin.sh`: crea el primer administrador local (valores en `.env`, plantilla `.env.example`).
+- `docs/acceso-permisos.md` (modelo y reglas de seguridad) y `docs/testing.md` (política de pruebas): leerlos antes de tocar permisos, RLS o funciones.
 
 ## Comandos
 - `supabase start -x imgproxy,vector,logflare`: stack local (Docker).

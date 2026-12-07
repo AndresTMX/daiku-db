@@ -42,11 +42,11 @@ Los 10 de `00_guardrails.test.sql`; cuando uno falla, el diagnóstico nombra el 
 1. Toda tabla de `public` tiene RLS.
 2. `anon` no tiene privilegios sobre ninguna tabla o vista.
 3. `authenticated` no inserta, borra ni trunca ninguna tabla (las escrituras van por RPC o `service_role`).
-4. `authenticated` solo toca las tablas de la lista blanca (`profiles`).
+4. `authenticated` solo toca las tablas de la lista blanca (`profiles`, `branches`, `user_branches`).
 5. Ninguna función de `public` es ejecutable por `anon`.
-6. `authenticated` solo ejecuta las RPC de la lista blanca (`check_permission`, `my_permissions`, `list_users`).
+6. `authenticated` solo ejecuta las RPC de la lista blanca (`check_permission`, `my_permissions`, `list_users`, `has_branch_access`).
 7. Toda función `SECURITY DEFINER` fija su `search_path`.
-8. Toda RPC ejecutable por `authenticated` llama a `check_permission` (heurística: busca el texto en su cuerpo).
+8. Toda RPC ejecutable por `authenticated` llama a `check_permission`, salvo los predicados de RLS (`has_branch_access`); heurística: busca el texto en su cuerpo.
 9. Toda vista de `public` es `security_invoker`.
 10. Una función creada sin grants nace cerrada (privilegios por defecto, migración `close_default_privileges`).
 

@@ -34,3 +34,4 @@ Migraciones y pruebas de la base de datos Supabase de Daiku. Repo hermano de `da
 ## Gotchas
 - Los puertos locales por defecto (54321-54327) chocan con otros proyectos Supabase locales: para uno antes de levantar el otro.
 - La versión del CLI en `.github/workflows/ci.yml` debe coincidir con la local.
+- `supabase db reset` borra también las cuentas locales: volver a correr `scripts/dev-create-admin.sh` después.

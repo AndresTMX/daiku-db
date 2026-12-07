@@ -27,7 +27,7 @@ Diseño y reglas de identidad, permisos y seguridad del esquema de Supabase: RLS
 
 **`check_permission(module, action)`** es el gate: cuenta activa (`_is_account_active`, lee el ban de GoTrue en vivo), concesión de `auth.uid()` y AAL2 si el módulo lo exige. Devuelve `false` sin rol o con la cuenta suspendida y **lanza error si el módulo o la acción no existen** (`22023`), para que un nombre mal escrito falle en las pruebas.
 
-**Alcance por sucursal** (PR siguiente): los roles no se acotan por sucursal. El acceso por fila lo da `has_branch_access(branch_id)` con `user_branches`, y las policies combinan ambos: `check_permission(...) and has_branch_access(branch_id)`.
+**Alcance por sucursal:** los roles no se acotan por sucursal; el rol dice *qué* puede hacer un usuario y `user_branches` dice *dónde*. `has_branch_access(branch_id)` es un predicado sobre el llamante: `admin` alcanza todas las sucursales, el resto necesita una fila en `user_branches` y una cuenta suspendida nunca tiene acceso. No decide permisos. Las tablas de datos combinan ambos en RLS: `check_permission('<modulo>', 'read') and has_branch_access(branch_id)`. Sucursal inicial: Punto Sao Paulo (`punto-sao-paulo`), insertada por migración. Los clientes leen `branches` y `user_branches` (con `branches:read` y por pertenencia) y solo actualizan columnas descriptivas; crear o borrar sucursales y membresías es de servidor.
 
 ## 3. Cuentas
 
@@ -53,6 +53,7 @@ Diseño y reglas de identidad, permisos y seguridad del esquema de Supabase: RLS
   - Usuarios con un permiso: `check_permission` en la primera línea y `GRANT EXECUTE … TO authenticated`; entra en la lista blanca de los guardarraíles (`my_permissions`, `list_users`).
   - Solo servidor: `GRANT EXECUTE … TO service_role` únicamente (`create_user_profile`).
   - Cualquiera, con o sin sesión: casi nunca; con la razón escrita y un test.
+  - Predicado de RLS (`has_branch_access`): ejecutable por `authenticated` porque las policies corren con los privilegios del llamante; solo responde sobre el propio usuario y está exento del guardarraíl 8.
 - **Las funciones nacen cerradas.** La migración `close_default_privileges` quita `EXECUTE` a `PUBLIC`, `anon` y `authenticated` por defecto. Aun así, cada función termina con su `REVOKE`/`GRANT` explícito como segunda barrera.
 - Errores como claves `snake_case` con `ERRCODE` `42501` (permiso) o `23514` (validación).
 
@@ -90,6 +91,6 @@ A producción solo con el SQL exacto propuesto y confirmado.
 
 ## 10. Verificado en local y pendiente
 
-**Verificado (2026-12-07, stack local):** reset desde cero con las dos migraciones; lint sin errores; 58 pruebas pgTAP (10 guardarraíles); creación del admin con el script, login por contraseña con JWT real, `my_permissions` (4 permisos del admin) y `list_users` por PostgREST; `anon` recibe 401 en `my_permissions`; leer `role_permissions` directo con el JWT del admin da 403; repetir el script no duplica nada.
+**Verificado (2026-12-07, stack local):** reset desde cero con las dos migraciones; lint sin errores; 81 pruebas pgTAP (10 guardarraíles y 23 de sucursales); creación del admin con el script, login por contraseña con JWT real, `my_permissions` (4 permisos del admin) y `list_users` por PostgREST; `anon` recibe 401 en `my_permissions`; leer `role_permissions` directo con el JWT del admin da 403; repetir el script no duplica nada; con ese admin, `my_permissions` devuelve 6 permisos (incluye `branches`), `GET /branches` devuelve Punto Sao Paulo, la misma consulta sin sesión da 401 y un `POST /branches` con el JWT del admin da 403.
 
 **Sin verificar:** ban real de GoTrue con la app (verificado solo en el repo de referencia); costo de la lectura en vivo con datos reales; Realtime con RLS por permiso; claves de firma del proyecto en la nube; SMTP de producción.

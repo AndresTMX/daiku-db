@@ -52,7 +52,8 @@ Diseño y reglas de identidad, permisos y seguridad del esquema de Supabase: RLS
 - `SECURITY DEFINER` con `SET search_path = ''` y nombres calificados.
 - **Pregunta obligatoria al crear una función: ¿quién puede ejecutarla?**
   - Solo otras funciones: prefijo `_`, sin grants a `anon` ni `authenticated` (`_is_account_active`, `_roles_of_user`).
-  - Usuarios con un permiso: `check_permission` en la primera línea y `GRANT EXECUTE … TO authenticated`; entra en la lista blanca de los guardarraíles (`my_permissions`, `list_users`).
+  - Usuarios con un permiso: `check_permission` en la primera línea y `GRANT EXECUTE … TO authenticated`; entra en la lista blanca de los guardarraíles (`my_permissions`, `list_users`, `user_directory`).
+  - **Directorio de usuarios:** `user_directory()` devuelve solo `user_id`, nombre, apellido y `active` (nunca correos) y se autoriza con `clients:read`, para que quien solo gestiona clientes pueda ver autores y elegir responsables sin tener `users:read`. `list_users` sigue siendo la vía de administración, con correos.
   - Solo servidor: `GRANT EXECUTE … TO service_role` únicamente (`create_user_profile`).
   - Cualquiera, con o sin sesión: casi nunca; con la razón escrita y un test.
   - Predicado de RLS (`has_branch_access`): ejecutable por `authenticated` porque las policies corren con los privilegios del llamante; solo responde sobre el propio usuario y está exento del guardarraíl 8.

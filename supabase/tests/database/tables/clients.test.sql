@@ -1,7 +1,7 @@
 -- Clients, contacts, addresses and comments: RPCs, RLS, column grants, constraints. Run with: supabase test db
 begin;
 \ir ../_support/helpers.inc
-select plan(33);
+select plan(48);
 \ir ../_support/fixtures.inc
 
 -- reader (u2): clients:read.  multi (u6) = reader + writer: read and manage.  basic (u3): nothing.  admin (u1): everything.
@@ -89,6 +89,62 @@ select ok(exists (select 1 from public.client_addresses
 select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
   select public.add_client_address('00000000-0000-0000-0000-00000000c002', '  ')$$),
   '^ERR:23514:', 'a blank street is rejected');
+
+-- Contact relationship (a catalog, like the comment categories) ---------------------------------------------------------
+select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$select (count(*) > 0)::text from public.client_contact_relationships$$),
+  'true', 'with clients:read a user sees the relationship catalog');
+select is(pg_temp.run('authenticated', pg_temp.u(3), 'aal1', $$select count(*) from public.client_contact_relationships$$),
+  '0', 'without clients:read a user sees none');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  insert into public.client_contact_relationships (code, name) values ('x', 'X')$$),
+  '^ERR:42501:', 'the catalog is edited by the server, not by a client, not even an admin');
+select pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Eli', null, null, '{}', false, 'spouse')$$);
+select is((select relationship from public.client_contacts where name = 'Eli'), 'spouse',
+  'a contact stores its relationship to the client');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Fer', null, null, '{}', false, 'nobody')$$),
+  '^ERR:22023:', 'an unknown relationship is rejected');
+select is(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  with r as (update public.client_contacts set relationship = 'family' where name = 'Eli' returning 1) select count(*) from r$$),
+  '1', 'clients:manage can change the relationship');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  update public.client_contacts set relationship = 'nobody' where name = 'Eli'$$),
+  '^ERR:23503:', 'an unknown relationship is rejected on update too');
+
+-- Address map link (Google Maps only: it is rendered as a link, so the host is whitelisted) -----------------------------
+select pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle Mapa 1', 'Obra', null, null, null, null, null,
+    '  https://maps.app.goo.gl/AbC123  ')$$);
+select is((select maps_url from public.client_addresses where street = 'Calle Mapa 1'), 'https://maps.app.goo.gl/AbC123',
+  'an address stores its Maps link, trimmed');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle X', 'Obra', null, null, null, null, null,
+    'https://evil.example/maps/x')$$),
+  '^ERR:23514:', 'a link outside Google Maps is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle X', 'Obra', null, null, null, null, null,
+    'http://www.google.com/maps/place/x')$$),
+  '^ERR:23514:', 'a Maps link must be https');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle X', 'Obra', null, null, null, null, null,
+    'https://google.com.evil.example/maps/x')$$),
+  '^ERR:23514:', 'a lookalike domain is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle X', 'Obra', null, null, null, null, null,
+    'https://www.google.com/maps/place/Foo Bar')$$),
+  '^ERR:23514:', 'a link with spaces is rejected');
+select is(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  with r as (update public.client_addresses set maps_url = 'https://www.google.com/maps/place/Foo' where street = 'Calle Mapa 1' returning 1)
+  select count(*) from r$$),
+  '1', 'clients:manage can edit the Maps link');
+select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$
+  with r as (update public.client_addresses set street = 'Hack' where street = 'Calle Mapa 1' returning 1) select count(*) from r$$),
+  '0', 'clients:read cannot edit an address');
+select is(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  with r as (update public.client_addresses set street = 'Calle Mapa 2', maps_url = null where street = 'Calle Mapa 1' returning 1)
+  select count(*) from r$$),
+  '1', 'clients:manage can edit the street and clear the link');
 
 -- Comments (append-only) ------------------------------------------------------------------------------------------------
 select pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$

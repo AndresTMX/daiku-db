@@ -34,4 +34,7 @@ Migraciones y pruebas de la base de datos Supabase de Daiku. Repo hermano de `da
 ## Gotchas
 - Los puertos locales por defecto (54321-54327) chocan con otros proyectos Supabase locales: para uno antes de levantar el otro.
 - La versión del CLI en `.github/workflows/ci.yml` debe coincidir con la local.
-- `supabase db reset` borra también las cuentas locales: volver a correr `scripts/dev-create-admin.sh` después.
+- `supabase db reset` borra también las cuentas locales: volver a correr `scripts/dev-create-admin.sh` después. Para probar una migración nueva sin perderlas: `supabase migration up`.
+- PostgREST corta cualquier respuesta en `max_rows = 1000` (`config.jsonc`) sin avisar: los listados que crecen se paginan con una RPC por cursor (ver `search_clients`).
+- No indexes expresiones con funciones propias: PostgreSQL las evalúa con los privilegios de quien escribe y los `UPDATE` fallarían sin `EXECUTE` para `authenticated`. Indexa una columna normal (`clients.search_text`) mantenida por triggers `SECURITY DEFINER`.
+- Las tablas de datos siguen el patrón de `docs/acceso-permisos.md` §4: `INSERT` por RPC, `UPDATE` por columnas, archivar en vez de borrar.

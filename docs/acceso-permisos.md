@@ -44,6 +44,8 @@ Diseño y reglas de identidad, permisos y seguridad del esquema de Supabase: RLS
 - Vistas: `security_invoker`.
 - Antes de activar RLS en una tabla en uso: contar las funciones que escriben ahí y no son `SECURITY DEFINER`; heredan el RLS del invocador.
 - Realtime: la tabla debe estar en la publicación `supabase_realtime`.
+- **Tablas de datos (patrón de `clients`):** `SELECT` y `UPDATE` de columnas concretas por RLS con `check_permission`; los `INSERT` van por RPC `SECURITY DEFINER` (el guardarraíl 3 prohíbe el `INSERT` directo); nada se borra, se archiva con `active = false`; lo que es un historial (comentarios) no tiene `UPDATE` ni `DELETE`. Un dato visible en todas las sucursales usa solo `check_permission`; el que depende de la sucursal suma `has_branch_access(branch_id)`.
+- **Listados que pueden crecer:** PostgREST corta toda respuesta en `max_rows` (1000) sin avisar. Se paginan por cursor con una RPC (`search_clients`: orden `(name, id)`, pide `limit + 1` filas, tope de 100); un `OFFSET` o un tope silencioso pierde filas.
 
 ## 5. Funciones y RPC
 
@@ -54,6 +56,7 @@ Diseño y reglas de identidad, permisos y seguridad del esquema de Supabase: RLS
   - Solo servidor: `GRANT EXECUTE … TO service_role` únicamente (`create_user_profile`).
   - Cualquiera, con o sin sesión: casi nunca; con la razón escrita y un test.
   - Predicado de RLS (`has_branch_access`): ejecutable por `authenticated` porque las policies corren con los privilegios del llamante; solo responde sobre el propio usuario y está exento del guardarraíl 8.
+  - Nada de funciones en expresiones de índice: PostgreSQL las evalúa con los privilegios de quien escribe la fila, y obligarían a dar `EXECUTE` a `authenticated`. La búsqueda de clientes indexa la columna `search_text`, mantenida por triggers `SECURITY DEFINER`, y `_search_key` queda cerrada.
 - **Las funciones nacen cerradas.** La migración `close_default_privileges` quita `EXECUTE` a `PUBLIC`, `anon` y `authenticated` por defecto. Aun así, cada función termina con su `REVOKE`/`GRANT` explícito como segunda barrera.
 - Errores como claves `snake_case` con `ERRCODE` `42501` (permiso) o `23514` (validación).
 
@@ -91,6 +94,6 @@ A producción solo con el SQL exacto propuesto y confirmado.
 
 ## 10. Verificado en local y pendiente
 
-**Verificado (2026-12-07, stack local):** reset desde cero con las dos migraciones; lint sin errores; 81 pruebas pgTAP (10 guardarraíles y 23 de sucursales); creación del admin con el script, login por contraseña con JWT real, `my_permissions` (4 permisos del admin) y `list_users` por PostgREST; `anon` recibe 401 en `my_permissions`; leer `role_permissions` directo con el JWT del admin da 403; repetir el script no duplica nada; con ese admin, `my_permissions` devuelve 6 permisos (incluye `branches`), `GET /branches` devuelve Punto Sao Paulo, la misma consulta sin sesión da 401 y un `POST /branches` con el JWT del admin da 403.
+**Verificado (2026-12-07, stack local):** reset desde cero con las cinco migraciones (acceso, sucursales, clientes y búsqueda de clientes); 143 pruebas pgTAP, entre ellas la búsqueda por palabras en cualquier orden, el mantenimiento de `search_text` al cambiar contactos o nombre y el recorrido por cursor de 120 clientes sin pérdidas ni repetidos, y un e2e de navegador con el frontend; antes, con las dos primeras migraciones: lint sin errores; 81 pruebas pgTAP (10 guardarraíles y 23 de sucursales); creación del admin con el script, login por contraseña con JWT real, `my_permissions` (4 permisos del admin) y `list_users` por PostgREST; `anon` recibe 401 en `my_permissions`; leer `role_permissions` directo con el JWT del admin da 403; repetir el script no duplica nada; con ese admin, `my_permissions` devuelve 6 permisos (incluye `branches`), `GET /branches` devuelve Punto Sao Paulo, la misma consulta sin sesión da 401 y un `POST /branches` con el JWT del admin da 403.
 
 **Sin verificar:** ban real de GoTrue con la app (verificado solo en el repo de referencia); costo de la lectura en vivo con datos reales; Realtime con RLS por permiso; claves de firma del proyecto en la nube; SMTP de producción.

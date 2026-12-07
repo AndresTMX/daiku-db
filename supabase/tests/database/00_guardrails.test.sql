@@ -30,8 +30,8 @@ select is_empty($$
   select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm')
     and has_any_column_privilege('authenticated', c.oid, 'select,insert,update,references')
-    and not (c.relname = any (array['profiles']))$$,
-  'authenticated only reaches the allowlisted tables (profiles)');
+    and not (c.relname = any (array['profiles', 'branches', 'user_branches']))$$,
+  'authenticated only reaches the allowlisted tables (profiles, branches, user_branches)');
 
 -- 5-6. Function privileges ---------------------------------------------------------------------------------------------
 select is_empty($$
@@ -46,7 +46,7 @@ select is_empty($$
   where n.nspname = 'public' and p.prokind in ('f', 'p')
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
     and has_function_privilege('authenticated', p.oid, 'execute')
-    and not (p.proname = any (array['check_permission', 'my_permissions', 'list_users']))$$,
+    and not (p.proname = any (array['check_permission', 'my_permissions', 'list_users', 'has_branch_access']))$$,
   'authenticated can only execute the allowlisted RPCs');
 
 -- 7. SECURITY DEFINER hygiene ------------------------------------------------------------------------------------------
@@ -62,9 +62,9 @@ select is_empty($$
   where n.nspname = 'public' and p.prokind in ('f', 'p')
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
     and has_function_privilege('authenticated', p.oid, 'execute')
-    and p.proname <> 'check_permission'
+    and not (p.proname = any (array['check_permission', 'has_branch_access']))
     and p.prosrc !~ 'check_permission'$$,
-  'every RPC executable by authenticated calls check_permission (heuristic: matches its source text)');
+  'every RPC executable by authenticated calls check_permission, except the predicates (heuristic: matches its source text)');
 
 -- 9. Views must respect the caller's RLS -------------------------------------------------------------------------------
 select is_empty($$

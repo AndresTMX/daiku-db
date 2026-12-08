@@ -1,0 +1,49 @@
+name: bootstrap-admin
+
+# Crea el primer administrador en producción. Solo manual y una sola vez; el environment production exige aprobación.
+# El correo, el nombre y la contraseña van como secretos porque el repo es público (los inputs saldrían en los logs).
+#
+# Configuración (secretos del environment production):
+#   SUPABASE_SECRET_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD,
+#   BOOTSTRAP_ADMIN_FIRST_NAME, BOOTSTRAP_ADMIN_LAST_NAME
+# Equivale al flujo manual de docs/despliegue.md. La cuenta nace con must_change_password: cambia la contraseña al
+# primer login. Después de usarlo, borra estos secretos (y SUPABASE_SECRET_KEY si nada más la usa).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  admin:
+    if: vars.SUPABASE_PROJECT_REF != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      API_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+      KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      EMAIL: ${{ secrets.BOOTSTRAP_ADMIN_EMAIL }}
+      PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+      FIRST_NAME: ${{ secrets.BOOTSTRAP_ADMIN_FIRST_NAME }}
+      LAST_NAME: ${{ secrets.BOOTSTRAP_ADMIN_LAST_NAME }}
+    steps:
+      - name: Crear cuenta en Auth
+        run: |
+          body=$(jq -n --arg e "$EMAIL" --arg p "$PASSWORD" \
+            '{email:$e,password:$p,email_confirm:true,app_metadata:{must_change_password:true}}')
+          code=$(curl -s -o create.json -w '%{http_code}' -X POST "$API_URL/auth/v1/admin/users" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "$body")
+          [ "$code" = 200 ] || { echo "create failed: HTTP $code (¿la cuenta ya existe?)"; exit 1; }
+          echo "USER_ID=$(jq -r .id create.json)" >> "$GITHUB_ENV"
+      - name: Perfil y rol admin
+        run: |
+          rpc=$(jq -n --arg id "$USER_ID" --arg f "$FIRST_NAME" --arg l "$LAST_NAME" \
+            '{p_user_id:$id,p_first_name:$f,p_last_name:$l,p_roles:["admin"]}')
+          code=$(curl -s -o rpc.json -w '%{http_code}' -X POST "$API_URL/rest/v1/rpc/create_user_profile" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "$rpc")
+          case "$code" in
+            200|204) echo "perfil y rol admin creados" ;;
+            409) echo "el perfil ya existía" ;;
+            *) echo "create_user_profile failed: HTTP $code"; exit 1 ;;
+          esac

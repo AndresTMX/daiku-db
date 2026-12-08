@@ -39,4 +39,4 @@ jobs:
       - name: Migraciones pendientes (sin aplicar)
         run: supabase db push --remote="$PROJECT_REF" --password "$DB_PASSWORD" --dry-run
       - name: Aplicar migraciones
-        run: supabase db push --remote="$PROJECT_REF" --password "$DB_PASSWORD"
+        run: supabase db push --remote="$PROJECT_REF" --password "$DB_PASSWORD" --yes

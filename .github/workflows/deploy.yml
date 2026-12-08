@@ -1,0 +1,42 @@
+name: deploy
+
+# Despliega las migraciones a producción SOLO cuando algo entra a main (PR aprobado y CI verde por el ruleset).
+# No corre en PR ni en ramas. Mientras no exista la variable SUPABASE_PROJECT_REF el job se omite, así que mergear
+# no toca ninguna base de datos hasta que se configure producción a propósito.
+#
+# Configuración (Settings > Secrets and variables > Actions):
+#   variable de repositorio  SUPABASE_PROJECT_REF   ref del proyecto de producción
+#   secreto (environment production) SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
+# Opcional: en Settings > Environments > production, exigir un revisor para que cada despliegue espere aprobación.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    if: vars.SUPABASE_PROJECT_REF != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      # Solo migraciones: nunca --include-seed (los datos semilla no van a producción).
+      - name: Migraciones pendientes (sin aplicar)
+        run: supabase db push --remote="$PROJECT_REF" --password "$DB_PASSWORD" --dry-run
+      - name: Aplicar migraciones
+        run: supabase db push --remote="$PROJECT_REF" --password "$DB_PASSWORD"

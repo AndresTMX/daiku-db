@@ -52,5 +52,10 @@ case "$code" in
   *)       echo "create_user_profile failed: HTTP $code"; cat "$tmp/rpc.json"; exit 1 ;;
 esac
 
+# The seed (supabase/seed.sql) runs before any account exists, so its clients and comments have no owner: adopt them.
+# Only the seed rows (ids d0000000-…) and only the ones still without an owner.
+db "update public.clients set responsible_id = '$user_id', created_by = '$user_id' where id::text like 'd0000000-%' and responsible_id is null and created_by is null; update public.client_comments set created_by = '$user_id' where client_id::text like 'd0000000-%' and created_by is null; update public.projects set responsible_id = '$user_id', created_by = '$user_id' where id::text like 'e0000000-%' and responsible_id is null; update public.project_status_history set changed_by = '$user_id' where project_id::text like 'e0000000-%' and changed_by is null; update public.project_visits set responsible_id = '$user_id', created_by = '$user_id' where project_id::text like 'e0000000-%' and responsible_id is null" >/dev/null
+echo "seed clients adopted by the admin account"
+
 echo "email: $email"
 [ -z "$generated" ] || echo "password (local only, shown once): $password"

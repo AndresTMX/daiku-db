@@ -31,7 +31,8 @@ select is_empty($$
   where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm')
     and has_any_column_privilege('authenticated', c.oid, 'select,insert,update,references')
     and not (c.relname = any (array['profiles', 'branches', 'user_branches',
-      'clients', 'client_contacts', 'client_contact_relationships', 'client_addresses', 'client_comment_categories', 'client_comments']))$$,
+      'clients', 'client_contacts', 'client_contact_relationships', 'client_addresses', 'client_comment_categories', 'client_comments',
+      'project_statuses', 'projects', 'project_status_history', 'project_visits']))$$,
   'authenticated only reaches the allowlisted tables (profiles, branches, user_branches and the clients tables)');
 
 -- 5-6. Function privileges ---------------------------------------------------------------------------------------------
@@ -48,7 +49,7 @@ select is_empty($$
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
     and has_function_privilege('authenticated', p.oid, 'execute')
     and not (p.proname = any (array['check_permission', 'my_permissions', 'list_users', 'has_branch_access',
-      'create_client', 'add_client_contact', 'set_primary_client_contact', 'add_client_address', 'add_client_comment', 'search_clients',
+      'create_client', 'add_client_contact', 'set_primary_client_contact', 'add_client_address', 'add_client_comment', 'search_clients', 'create_prospect', 'search_projects', 'list_roles', 'list_roles_overview',
       'user_directory']))$$,
   'authenticated can only execute the allowlisted RPCs');
 

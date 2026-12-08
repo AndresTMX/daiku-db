@@ -1,7 +1,7 @@
 -- list_users: account listing joined with auth.users. Run with: supabase test db
 begin;
 \ir ../_support/helpers.inc
-select plan(7);
+select plan(9);
 \ir ../_support/fixtures.inc
 
 select is(pg_temp.run('authenticated', pg_temp.u(3), 'aal1', $$select count(*) from public.list_users()$$),
@@ -21,6 +21,12 @@ select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$
 select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$
   select roles::text from public.list_users() where email = 'multi@test.local'$$),
   '{reader,writer}', 'roles are listed as an array');
+
+select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$
+  select branches::text from public.list_users() where email = 'multi@test.local'$$), '[]', 'branches is an empty array when the account has none');
+update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"must_change_password": true}' where id = pg_temp.u(3);
+select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$
+  select count(*) from public.list_users() where email = 'basic@test.local' and must_change_password$$), '1', 'the pending password change is shown');
 
 select * from finish();
 rollback;

@@ -1,7 +1,7 @@
 -- Clients, contacts, addresses and comments: RPCs, RLS, column grants, constraints. Run with: supabase test db
 begin;
 \ir ../_support/helpers.inc
-select plan(48);
+select plan(61);
 \ir ../_support/fixtures.inc
 
 -- reader (u2): clients:read.  multi (u6) = reader + writer: read and manage.  basic (u3): nothing.  admin (u1): everything.
@@ -56,9 +56,9 @@ select matches(pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$delete from 
 
 -- Contacts --------------------------------------------------------------------------------------------------------------
 select pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
-  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Ana', '555-1', 'ana@test.local', array['decides'], true)$$);
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Ana', '55 5550 0001', 'ana@test.local', array['decides'], true)$$);
 select pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
-  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Beto', '555-2', null, array['pays', 'receives'], true)$$);
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Beto', '55 5550 0002', null, array['pays', 'receives'], true)$$);
 select is((select count(*) from public.client_contacts where client_id = '00000000-0000-0000-0000-00000000c002' and is_primary),
   1::bigint, 'a new primary contact replaces the previous one: never two');
 select is((select name from public.client_contacts where client_id = '00000000-0000-0000-0000-00000000c002' and is_primary),
@@ -145,6 +145,41 @@ select is(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
   with r as (update public.client_addresses set street = 'Calle Mapa 2', maps_url = null where street = 'Calle Mapa 1' returning 1)
   select count(*) from r$$),
   '1', 'clients:manage can edit the street and clear the link');
+
+-- Street numbers ---------------------------------------------------------------------------------------------------------
+select pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle Num', 'Obra', null, null, null, null, null, null, '  12-B ', ' 4 ')$$);
+select is((select exterior_number || '|' || interior_number from public.client_addresses where street = 'Calle Num'), '12-B|4',
+  'exterior and interior numbers are trimmed and stored');
+select is((select exterior_number is null and interior_number is null from public.client_addresses where street = 'Calle Mapa 2'), true,
+  'the numbers are optional');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle X', 'Obra', null, null, null, null, null, null, repeat('9', 21))$$),
+  '^ERR:23514:', 'a number longer than 20 characters is rejected');
+select is(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  with r as (update public.client_addresses set exterior_number = 'S/N', interior_number = null where street = 'Calle Num' returning 1) select count(*) from r$$),
+  '1', 'clients:manage can edit the numbers');
+select is(pg_temp.run('authenticated', pg_temp.u(2), 'aal1', $$
+  with r as (update public.client_addresses set exterior_number = 'Hack' where street = 'Calle Num' returning 1) select count(*) from r$$),
+  '0', 'clients:read cannot edit the numbers');
+
+-- Input sanitation ---------------------------------------------------------------------------------------------------------
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.create_client('individual', repeat('a', 121))$$), '^ERR:23514:', 'a client name over 120 characters is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.create_client('individual', E'Ana\nPérez')$$), '^ERR:23514:', 'a client name with control characters is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Ana', 'abc 123')$$), '^ERR:23514:', 'a phone with letters is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Ana', '55 1234 5678', 'Ana@Example.com')$$), '^ERR:23514:', 'an uppercase e-mail is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Ana', '55 1234 5678', 'ana@x')$$), '^ERR:23514:', 'an e-mail without a domain suffix is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_contact('00000000-0000-0000-0000-00000000c002', 'Ana Sana', '+52 55 1234 5678', 'ana.sana+obra@example.com')$$), '^[0-9a-f-]{36}$', 'a clean contact is accepted');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_address('00000000-0000-0000-0000-00000000c002', 'Calle X', 'Obra', null, null, null, '123')$$), '^ERR:23514:', 'a postal code that is not 5 digits is rejected');
+select matches(pg_temp.run('authenticated', pg_temp.u(6), 'aal1', $$
+  select public.add_client_comment('00000000-0000-0000-0000-00000000c002', 'general', repeat('x', 2001))$$), '^ERR:23514:', 'a comment over 2000 characters is rejected');
 
 -- Comments (append-only) ------------------------------------------------------------------------------------------------
 select pg_temp.run('authenticated', pg_temp.u(1), 'aal1', $$
